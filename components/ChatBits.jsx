@@ -226,6 +226,26 @@ export function MediaComposer({ kind, file, onSend, onCancel, sending }) {
       <div onClick={(e) => e.stopPropagation()} style={{ maxWidth: "90vw", maxHeight: "60vh" }}>
         {kind === "video" ? (
           <video src={url} controls playsInline style={{ maxWidth: "100%", maxHeight: "55vh", borderRadius: 8 }} />
+        ) : kind === "doc" ? (
+          <div
+            style={{
+              display: "flex", alignItems: "center", gap: 14, background: "#1f2c34",
+              borderRadius: 12, padding: "18px 22px", color: "#fff", width: "min(90vw, 420px)",
+            }}
+          >
+            <div
+              style={{
+                width: 52, height: 52, borderRadius: 10, background: "#ff5a2e", flexShrink: 0,
+                display: "flex", alignItems: "center", justifyContent: "center", fontSize: 22,
+              }}
+            >
+              <i className={`fas ${/\.pdf$/i.test(file.name) ? "fa-file-pdf" : "fa-file"}`} />
+            </div>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: 15, fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{file.name}</div>
+              <div style={{ fontSize: 12.5, opacity: 0.75, marginTop: 3 }}>{fmtSize(file.size)}</div>
+            </div>
+          </div>
         ) : (
           <img src={url} alt="" style={{ maxWidth: "100%", maxHeight: "55vh", borderRadius: 8 }} />
         )}
@@ -304,19 +324,55 @@ const IV_CSS = `
 `;
 
 /* ---------- drag & drop media ---------- */
-export const MEDIA_LIMITS = { image: 5 * 1024 * 1024, video: 50 * 1024 * 1024 }; // must mirror the send-media routes
+export const MEDIA_LIMITS = { image: 5 * 1024 * 1024, video: 200 * 1024 * 1024, doc: 20 * 1024 * 1024 }; // must mirror the send-media routes
+const fmtSize = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB");
 
+/* WhatsApp-style: image/* -> "image", video/* -> "video", EVERYTHING else
+   -> "doc" (odd/empty MIME reports and any extension all work) */
 export function splitMedia(files) {
   const items = [];
   let error = null;
   for (const f of Array.from(files || [])) {
-    const kind = f.type?.startsWith("image/") ? "image" : f.type?.startsWith("video/") ? "video" : null;
-    if (!kind) error = "Only images and videos can be sent";
-    else if (f.size > MEDIA_LIMITS[kind]) error = kind === "image" ? "Image is over 5MB" : "Video is over 50MB";
-    else items.push({ kind, file: f });
+    const kind = f.type?.startsWith("image/") ? "image" : f.type?.startsWith("video/") ? "video" : "doc";
+    if (f.size > MEDIA_LIMITS[kind]) {
+      error = kind === "image" ? "Image > 5MB" : kind === "video" ? "Video > 200MB" : "Document > 20MB";
+      continue;
+    }
+    items.push({ kind, file: f });
   }
-  if (!items.length && !error) error = "No supported files";
   return { items, error };
+}
+
+/* document bubble — translucent bg + color:inherit works on light + dark bubbles */
+export function DocMsg({ src, name }) {
+  const ext = (name || "").split(".").pop()?.toUpperCase() || "FILE";
+  return (
+    <a
+      href={src}
+      target="_blank"
+      rel="noopener noreferrer"
+      onClick={(e) => e.stopPropagation()}
+      style={{
+        display: "flex", alignItems: "center", gap: 10, textDecoration: "none", color: "inherit",
+        background: "rgba(127,127,127,.14)", borderRadius: 8, padding: "8px 10px", marginTop: 4, maxWidth: 260,
+      }}
+    >
+      <div
+        style={{
+          width: 38, height: 38, borderRadius: 8, background: "#ff5a2e", color: "#fff",
+          display: "flex", alignItems: "center", justifyContent: "center", fontSize: 16, flexShrink: 0,
+        }}
+      >
+        <i className={`fas ${/\.pdf$/i.test(name || "") ? "fa-file-pdf" : "fa-file"}`} />
+      </div>
+      <div style={{ minWidth: 0, flex: 1 }}>
+        <div style={{ fontSize: 13.5, fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+          {name || "Document"}
+        </div>
+        <div style={{ fontSize: 11, opacity: 0.65, marginTop: 2 }}>{ext} · Tap to open</div>
+      </div>
+    </a>
+  );
 }
 
 /* dragenter/leave fire as the cursor crosses child elements — a depth counter
@@ -380,7 +436,7 @@ export function DropOverlay() {
         }}
       >
         <i className="fas fa-images" style={{ fontSize: 46, display: "block", marginBottom: 14 }} />
-        <div style={{ fontSize: 17, fontWeight: 600 }}>Drop images or videos to send</div>
+        <div style={{ fontSize: 17, fontWeight: 600 }}>Drop images, videos or files to send</div>
         <div style={{ fontSize: 12.5, opacity: 0.75, marginTop: 6 }}>Preview opens before sending</div>
       </div>
     </div>
